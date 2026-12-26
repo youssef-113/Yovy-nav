@@ -410,7 +410,12 @@ bridge.onAnchor((a) => {
   island.classList.toggle('vertical', !!a.vertical);
   island.classList.toggle('side-left', !!a.vertical && a.side === 'left');
   island.classList.toggle('side-right', !!a.vertical && a.side === 'right');
+  // The window itself has just moved, so the old spot inside it means nothing: go straight to
+  // the new one instead of sliding there from the wrong place on the screen.
+  island.classList.add('placing');
   positionIsland();
+  void island.offsetWidth; // apply it before transitions come back
+  island.classList.remove('placing');
 });
 
 island.addEventListener('contextmenu', (e) => {

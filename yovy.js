@@ -187,6 +187,15 @@ function placeWindow() {
 function savePosition() {
   prefs.ax = Math.round(anchor.x);
   prefs.ay = Math.round(anchor.y);
+  // written a moment later: the disk must not hold up the move itself
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushPosition, 400);
+}
+let saveTimer = null;
+function flushPosition() {
+  if (!saveTimer) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
   settings.save('settings.json', prefs);
 }
 
@@ -208,9 +217,10 @@ function setFixedPosition(on) {
 }
 
 function setPositionMode(mode) {
-  if (prefs.fixedPosition) return;
-  const d = screen.getPrimaryDisplay();
-  const b = d.bounds;
+  // The lock stops accidental dragging; picking a mode is deliberate, so it still works.
+  const b = (anchor
+    ? screen.getDisplayNearestPoint({ x: Math.round(anchor.x), y: Math.round(anchor.y) })
+    : screen.getPrimaryDisplay()).bounds;
   if (mode === 'top') {
     prefs.vertical = false;
     prefs.docked = true;
@@ -259,12 +269,14 @@ ipcMain.on('drag-start', () => {
   const oy = prefs.vertical
     ? clamp(p.y - anchor.y, -V_PILL_HALF_H + 20, V_PILL_HALF_H - 20)
     : clamp(p.y - anchor.y, 4, PILL_H - 6);
-  drag = { ox, oy, timer: setInterval(followCursor, 16) };
+  drag = { ox, oy, at: null, timer: setInterval(followCursor, 8) };
 });
 
 function followCursor() {
   if (!drag || !win || win.isDestroyed() || prefs.fixedPosition) return;
   const p = screen.getCursorScreenPoint();
+  if (drag.at && p.x === drag.at.x && p.y === drag.at.y) return; // held still
+  drag.at = p;
   const display = screen.getDisplayNearestPoint(p);
   const b = display.bounds;
   const wa = display.workArea;
@@ -353,7 +365,7 @@ ipcMain.on('drag-end', () => {
   drag = null;
   savePosition();
   notifyGeneral();
-  captureBackdrop(); // refresh the glass for the new spot right away
+  scheduleCapture(CAPTURE_FIRST_MS); // refresh the glass for the new spot once it has settled
   // don't pop the island open right after a move; re-arm when the cursor leaves
   suppressUntilLeave = true;
   send('hover', false);
@@ -979,8 +991,16 @@ function generalState() {
     version: app.getVersion(),
   };
 }
+// One change can ask for this several times, and reading the startup entry is slow: send once,
+// and only while the Settings window is there to show it.
+let generalQueued = false;
 function notifyGeneral() {
-  prefsWindow.send('general', generalState());
+  if (generalQueued || !prefsWindow.isOpen()) return;
+  generalQueued = true;
+  setImmediate(() => {
+    generalQueued = false;
+    prefsWindow.send('general', generalState());
+  });
 }
 ipcMain.on('open-settings', () => prefsWindow.open());
 // the island page reports once all its scripts ran (an early error would stop it before this)
@@ -1224,6 +1244,7 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   quitting = true;
+  flushPosition();
   globalShortcut.unregisterAll();
   if (media) media.kill();
 });

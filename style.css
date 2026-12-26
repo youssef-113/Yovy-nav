@@ -126,13 +126,16 @@ svg.s { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 .layer {
   position: absolute; inset: 0; z-index: 4;
   opacity: 0; filter: blur(6px); transform: scale(.92); pointer-events: none;
-  will-change: opacity, transform;
-  transition: opacity .14s ease, filter .18s ease, transform .3s var(--ease-out);
+  /* hidden for real once faded out: an invisible layer still takes clicks through its
+     pointer-events: auto buttons, holds GPU memory and keeps its animations running */
+  visibility: hidden;
+  transition: opacity .14s ease, filter .18s ease, transform .3s var(--ease-out), visibility 0s .2s;
 }
+#island:not(.compact) :is(.l-compact, .l-vcompact) *, #island:not(.peek) .l-peek *, #island:not(.expanded) .l-expanded * { animation-play-state: paused !important; }
 #island:not(.vertical).idle .l-info, #island:not(.vertical).compact .l-compact, #island:not(.vertical).toast .l-toast,
 #island.vertical.idle .l-vinfo, #island.vertical.compact .l-vcompact, #island.vertical.toast .l-vtoast,
 #island.peek .l-peek, #island.expanded .l-expanded {
-  opacity: 1; filter: none; transform: none; pointer-events: auto;
+  visibility: visible; opacity: 1; filter: none; transform: none; pointer-events: auto;
   transition: opacity .26s ease .1s, filter .3s ease .1s, transform .45s var(--spring) .08s;
 }
 
@@ -146,9 +149,11 @@ svg.s { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 .info-slide {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 0 14px; opacity: 0; filter: blur(6px); transform: translateY(6px);
-  transition: opacity .35s ease, filter .35s ease, transform .5s var(--spring);
+  visibility: hidden;
+  transition: opacity .35s ease, filter .35s ease, transform .5s var(--spring), visibility 0s .35s;
 }
-.info-slide.on { opacity: 1; filter: none; transform: none; }
+.info-slide:not(.on) .i-bar b { transition: none; }
+.info-slide.on { visibility: inherit; transition-delay: 0s; opacity: 1; filter: none; transform: none; }
 .info-slide .side { gap: 6px; }
 .i-strong { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .i-soft { font-size: 12px; color: var(--text-2); white-space: nowrap; }
@@ -655,10 +660,10 @@ svg.s { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 .dl-line b::after {
   content: ""; position: absolute; top: 0; bottom: 0; left: -30%; width: 30%;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .85), transparent);
-  animation: dlshine 1.6s linear infinite;
 }
+#island.downloading:is(.idle, .compact) .dl-line b::after { animation: dlshine 1.6s linear infinite; }
 #island.dl-indet .dl-line b { width: 100%; opacity: .35; }
-@keyframes dlshine { to { left: 100%; } }
+@keyframes dlshine { to { transform: translateX(434%); } }
 #island.compact.downloading:not(.has-media) .glow { opacity: .35; background: radial-gradient(90% 120% at 0% 100%, rgba(var(--dl-rgb), .35), transparent 60%); }
 
 /* toasts */
@@ -745,7 +750,7 @@ svg.s { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 }
 #island.reminder { --w: var(--rw, 500px); --h: var(--rh, 140px); --r: 30px; }
 #island.reminder .l-reminder {
-  opacity: 1; filter: none; transform: none; pointer-events: auto;
+  visibility: visible; opacity: 1; filter: none; transform: none; pointer-events: auto;
   transition: opacity .3s ease .12s, filter .35s ease .12s, transform .5s var(--spring) .1s;
 }
 #island.reminder .clip { box-shadow: 0 2px 4px rgba(0, 0, 0, .2), 0 24px 60px -12px rgba(0, 0, 0, .6), 0 0 0 .5px rgba(0, 0, 0, .4); }
@@ -955,7 +960,7 @@ svg.s { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 
 /* ============ Yovy (eyes) ============ */
 #island:not(.vertical).idle.eyes .l-info { opacity: 0; filter: blur(4px); transform: scale(.94); transition: opacity .18s ease, filter .2s ease, transform .3s var(--ease-out); }
-#island:not(.vertical).idle.eyes .l-eyes { opacity: 1; filter: none; transform: none; transition: opacity .25s ease .08s, filter .3s ease .08s, transform .45s var(--spring) .05s; }
+#island:not(.vertical).idle.eyes .l-eyes { visibility: visible; opacity: 1; filter: none; transform: none; transition: opacity .25s ease .08s, filter .3s ease .08s, transform .45s var(--spring) .05s; }
 .l-eyes { display: grid; place-items: center; }
 .eyes { display: flex; gap: 14px; }
 .eye {
@@ -981,7 +986,7 @@ svg.s { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 /* the drop keeps its pointed top once the morph has settled */
 #island.scene.sc-drop .clip { clip-path: path("M32 0 C44 18 64 34 64 46 A32 24 0 0 1 0 46 C0 34 20 18 32 0Z"); transition: clip-path .3s ease .45s, border-radius var(--dur-morph) var(--spring); }
 #island.scene .sheen { box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); }
-#island.scene .l-scene { opacity: 1; filter: none; transform: none; transition: opacity .3s ease .35s, filter .3s ease .35s, transform .45s var(--spring) .3s; }
+#island.scene .l-scene { visibility: visible; opacity: 1; filter: none; transform: none; transition: opacity .3s ease .35s, filter .3s ease .35s, transform .45s var(--spring) .3s; }
 .l-scene { z-index: 5; }
 .sc-face { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -17px 0 0 -15px; }
 #island.sc-drop .sc-face { margin-top: -6px; }
@@ -1024,11 +1029,12 @@ svg.s { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center;
   background: rgba(14, 14, 22, .92); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14), 0 24px 60px -14px rgba(0,0,0,.7);
   opacity: 0; transform: translateX(18px) scale(.94); filter: blur(4px); pointer-events: none; overflow: hidden;
-  transition: opacity .25s ease, transform .3s var(--ease-out), filter .25s ease;
+  visibility: hidden; /* its buttons would cover the island's tabs */
+  transition: opacity .25s ease, transform .3s var(--ease-out), filter .25s ease, visibility 0s .25s;
   --sc-rgb: 255, 212, 121;
 }
 .scene-card::before { content: ""; position: absolute; inset: 0; background: radial-gradient(80% 90% at 100% 0%, rgba(var(--sc-rgb), .22), transparent 60%); pointer-events: none; }
-.scene-card.on { opacity: 1; transform: none; filter: none; pointer-events: auto; transition: opacity .2s ease, transform .25s var(--spring), filter .2s ease; }
+.scene-card.on { visibility: visible; opacity: 1; transform: none; filter: none; pointer-events: auto; transition: opacity .2s ease, transform .25s var(--spring), filter .2s ease; }
 .scene-card.water { --sc-rgb: 56, 189, 248; }
 .scene-card.focus { --sc-rgb: 255, 107, 107; }
 .sc-badge { position: absolute; top: 12px; inset-inline-start: 18px; height: 22px; padding: 0 10px; border-radius: 99px; display: flex; align-items: center; gap: 5px; background: rgba(var(--sc-rgb), .16); color: rgb(var(--sc-rgb)); font-size: 12px; font-weight: 600; }

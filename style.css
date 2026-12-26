@@ -70,6 +70,8 @@ svg.s { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 #island.shrinking { transition-timing-function: var(--spring-soft); transition-duration: .4s; }
 /* while dragging the window follows the cursor; the island itself must not lag behind */
 #island.moving { transition: width .3s var(--spring-soft), height .3s var(--spring-soft); }
+/* the window moved: no transition from the old place */
+#island.placing { transition: none; }
 #island.moving .tint { background: rgba(14, 14, 20, .82); }
 
 #island.idle     { --w: 236px; --h: 32px;  --r: 16px; }

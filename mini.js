@@ -183,6 +183,8 @@ ipcMain.on('mini-resize-start', (_e, corner) => {
   resize.timer = setInterval(() => {
     if (!win || !resize) return;
     const p = screen.getCursorScreenPoint();
+    if (resize.at && resize.at.x === p.x && resize.at.y === p.y) return; // held still
+    resize.at = p;
     const { b } = resize;
     const dx = p.x - resize.start.x;
     const w0 = b.width - 2 * PAD;

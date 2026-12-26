@@ -1,5 +1,10 @@
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
+// Writing the same text again still costs a layout, and most periodic updates change nothing.
+const setText = (el, text) => {
+  text = String(text ?? '');
+  if (el && el.textContent !== text) el.textContent = text;
+};
 const bridge = window.Yovy;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -37,6 +42,7 @@ const state = {
   reminderUntil: 0, // a dhikr / du'a / verse card is on screen until then (views/reminders.js)
   reminderSize: [500, 140],
   sceneUntil: 0, // the island is a character (views/scene.js) until then
+  closedAt: 0, // when a card was last closed by pressing it
 };
 const feat = (key) => state.features[key] !== false;
 
@@ -100,7 +106,8 @@ function currentMode() {
   // a character scene (adhan, water, focus) owns the island until it ends or is closed
   if (state.sceneUntil > now) return 'scene';
   // a toast with a button (Join) stays under the cursor so it can be clicked
-  if (state.toastAction && state.toast && now < state.toastUntil && !state.pinned) return 'toast';
+  // (but it never closes an island the user already has open)
+  if (state.toastAction && state.toast && now < state.toastUntil && !state.pinned && lastMode !== 'expanded') return 'toast';
   // a reminder stays put under the cursor so it can be read (hovering pauses it)
   if (state.reminderUntil > now && !state.pinned && !state.dragging) {
     return state.toast && now < state.toastUntil ? 'toast' : 'reminder';
@@ -123,6 +130,7 @@ function render() {
     lastMode = mode;
     if (typeof positionIsland === 'function') positionIsland();
     if (typeof wake === 'function') wake();
+    if (mode === 'expanded') tickProgress();
     window.dispatchEvent(new CustomEvent('island:mode', { detail: { mode, prev } }));
   }
   island.classList.toggle('has-media', !!state.media.has);
@@ -186,11 +194,15 @@ bridge.onHover((v) => {
   }
 });
 
+// Main is told where the island is going, not where the morph currently is: with the animated
+// size, a cursor moving into the opening panel counted as outside and closed it again.
 let lastRect = '';
+let targetRect = { left: 0, top: 0, width: 0, height: 0 };
 function reportRect(force = false) {
-  let r = island.getBoundingClientRect();
+  let r = targetRect;
   // during a scene the card beside the character must take the mouse too
   if (lastMode === 'scene') {
+    r = island.getBoundingClientRect();
     const cardEl = $('#scene-card');
     if (cardEl && cardEl.style.display !== 'none') {
       const c = cardEl.getBoundingClientRect();
@@ -216,7 +228,7 @@ function reportRect(force = false) {
   }
 }
 window.reportRect = reportRect;
-setInterval(reportRect, 200);
+setInterval(() => reportRect(), 1000); // safety net; positionIsland reports every change
 
 bridge.onToggle(() => {
   state.pinned = !state.pinned;
@@ -268,6 +280,8 @@ window.addEventListener('mouseup', endMove);
 
 // a plain click on the collapsed island opens it (also right after a move)
 island.addEventListener('click', (e) => {
+  // the rest of the press that just closed a card must not open the island
+  if (Date.now() - state.closedAt < 400) return;
   if (!justMoved && lastMode === 'toast') {
     const act = state.toastAction;
     state.toastAction = null;
@@ -377,6 +391,8 @@ function positionIsland() {
   }
   island.style.setProperty('--x', `${Math.round(x)}px`);
   island.style.setProperty('--y', `${Math.round(y)}px`);
+  targetRect = { left: x, top: y, width: w, height: h };
+  reportRect();
   wake(); // the glass must follow the island while it slides into place
 }
 
@@ -436,15 +452,23 @@ bridge.onBackdrop((url) => {
 });
 
 const segThumb = $('.seg-thumb');
+let thumbW = -1;
+let thumbX = -1;
 function placeSegThumb() {
   const a = $('.tab.active');
   if (!a) return;
-  segThumb.style.width = `${a.offsetWidth}px`;
-  segThumb.style.transform = `translateX(${a.offsetLeft}px)`;
+  const w = a.offsetWidth;
+  const x = a.offsetLeft;
+  if (w === thumbW && x === thumbX) return;
+  thumbW = w;
+  thumbX = x;
+  segThumb.style.width = `${w}px`;
+  segThumb.style.transform = `translateX(${x}px)`;
 }
 
 // The frame loop only runs while something moves: the island morphing, a fresh backdrop
-// fading in, or the open island (tab thumb, media progress). Idle, it stops completely.
+// fading in, or the tab thumb sliding. Otherwise it stops completely, also while the island is
+// open (media progress advances with the media updates, twice a second).
 let frameRunning = false;
 let awakeUntil = 0;
 function wake(ms = 900) {
@@ -463,11 +487,8 @@ function frame() {
     bdCtx.drawImage(off, 0, 0);
     fadeFrames--;
   }
-  if (lastMode === 'expanded') {
-    placeSegThumb();
-    tickProgress();
-  }
-  if (fadeFrames > 0 || lastMode === 'expanded' || state.moving || performance.now() < awakeUntil) {
+  if (lastMode === 'expanded') placeSegThumb();
+  if (fadeFrames > 0 || state.moving || performance.now() < awakeUntil) {
     requestAnimationFrame(frame);
   } else {
     frameRunning = false;
@@ -484,6 +505,8 @@ function selectTab(tab) {
     b.setAttribute('aria-selected', on);
   });
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === `v-${tab}`));
+  tickProgress();
+  wake(600); // the thumb follows the label opening
 }
 
 // ---------------- clock ----------------
@@ -532,7 +555,7 @@ function showSlide(n) {
 
 bridge.onStats((s) => {
   const set = (id, v) => {
-    $(`#i-${id}`).textContent = `${Math.round(v * 100)}%`;
+    setText($(`#i-${id}`), `${Math.round(v * 100)}%`);
     const bar = $(`#i-${id}-bar`);
     bar.style.width = `${Math.round(v * 100)}%`;
     bar.classList.toggle('warn', v >= 0.7 && v < 0.9);
@@ -716,12 +739,12 @@ bridge.onMedia((m) => {
   }
 
   if (m.has) {
-    $('#m-title').textContent = $('#p-title').textContent = m.title || 'Unknown';
+    for (const s of ['#m-title', '#p-title']) setText($(s), m.title || 'Unknown');
     const sub = m.artist || m.album || appName(m.app);
-    $('#m-artist').textContent = $('#p-artist').textContent = sub;
-    $('#p-eyebrow').textContent = appName(m.app) ? `Now Playing · ${appName(m.app)}` : 'Now Playing';
+    for (const s of ['#m-artist', '#p-artist']) setText($(s), sub);
+    setText($('#p-eyebrow'), appName(m.app) ? `Now Playing · ${appName(m.app)}` : 'Now Playing');
   }
-  $('#x-app-name').textContent = m.has ? appName(m.app) || 'Media' : 'Idle';
+  setText($('#x-app-name'), m.has ? appName(m.app) || 'Media' : 'Idle');
   $('#v-media').classList.toggle('browser-src', m.has && BROWSERS.some((b) => (m.app || '').toLowerCase().includes(b)) && !(m.app || '').toLowerCase().includes('firefox'));
   $('#v-media').classList.toggle('none', !m.has);
   setPlayingUI(!!m.playing);
@@ -729,6 +752,7 @@ bridge.onMedia((m) => {
 
   handleVolume(m);
   handleBrightness(m);
+  tickProgress();
   render();
 });
 
@@ -740,6 +764,7 @@ function mediaPos() {
 }
 
 const seek = makeSlider($('#m-bar'), {
+  onInput: () => tickProgress(),
   onCommit: (v) => {
     const m = state.media;
     if (!m.has || !(m.dur > 0)) return;
@@ -752,10 +777,10 @@ const seek = makeSlider($('#m-bar'), {
 
 function tickProgress() {
   const m = state.media;
-  if (!m.has || !(m.dur > 0)) return;
+  if (lastMode !== 'expanded' || state.tab !== 'media' || !m.has || !(m.dur > 0)) return;
   const pos = seek.dragging ? parseFloat($('#m-bar').getAttribute('aria-valuenow')) / 100 * m.dur : mediaPos();
-  $('#m-pos').textContent = fmt(pos);
-  $('#m-dur').textContent = `-${fmt(m.dur - pos)}`;
+  setText($('#m-pos'), fmt(pos));
+  setText($('#m-dur'), `-${fmt(m.dur - pos)}`);
   if (!seek.dragging) seek.set(pos / m.dur);
 }
 
@@ -820,7 +845,7 @@ function setVolume(v) {
 }
 function showVolPct(vol, muted) {
   volIconClass($('.vol'), vol, muted);
-  $('#vol-pct').textContent = muted ? 'Muted' : `${Math.round(vol * 100)}%`;
+  setText($('#vol-pct'), muted ? 'Muted' : `${Math.round(vol * 100)}%`);
 }
 const volSlider = makeSlider($('#vol-slider'), { onInput: setVolume });
 
@@ -871,7 +896,7 @@ function handleBrightness(m) {
   const changed = state.bright >= 0 && m.bright !== state.bright;
   state.bright = m.bright;
   if (!brightSlider.dragging) brightSlider.set(m.bright / 100);
-  $('#bright-val').textContent = `${m.bright}%`;
+  setText($('#bright-val'), `${m.bright}%`);
   if (changed && lastMode !== 'expanded') showHud('bright', m.bright / 100);
 }
 
@@ -1132,6 +1157,7 @@ function refreshTabs() {
     if (first) selectTab(first.dataset.tab);
   } else if (changed) {
     placeSegThumb();
+    wake(600);
   }
 }
 
@@ -1151,17 +1177,15 @@ function applyFeatures(f) {
 bridge.onFeatures(applyFeatures);
 bridge.onVisibility((v) => { state.visible = !!v; });
 bridge.features().then(applyFeatures);
-$('#open-settings').addEventListener('click', () => bridge.openSettings());
+// opens on press; a click without a press (detail 0) comes from the keyboard
 const openSettingsBtn = $('#open-settings');
-if (openSettingsBtn) {
-  const triggerSettings = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    bridge.openSettings();
-  };
-  openSettingsBtn.addEventListener('click', triggerSettings);
-  openSettingsBtn.addEventListener('pointerdown', triggerSettings);
-}
+openSettingsBtn.addEventListener('pointerdown', (e) => {
+  if (e.button === 0) bridge.openSettings();
+});
+openSettingsBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (e.detail === 0) bridge.openSettings();
+});
 
 selectTab('media');
 drawTimer();

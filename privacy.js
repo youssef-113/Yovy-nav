@@ -5,7 +5,7 @@ const { execFile } = require('child_process');
 
 const BASE = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore';
 const DEVICES = { mic: 'microphone', cam: 'webcam' };
-const POLL_MS = 2000;
+const POLL_MS = 5000; // each check starts two reg.exe processes
 
 const NAMES = {
   chrome: 'Chrome', msedge: 'Edge', firefox: 'Firefox', brave: 'Brave', opera: 'Opera', vivaldi: 'Vivaldi',

@@ -22,6 +22,7 @@
 
   function end(how = 'closed') {
     bridge.suppressHover?.();
+    state.closedAt = Date.now();
     state.sceneUntil = 0;
     card.classList.remove('on');
     card.style.display = 'none'; // Force hide immediately!
@@ -166,6 +167,7 @@
   }, 250);
 
   function startBlink() {
+    clearTimeout(blinkTimer); // a scene replacing another must not add a second loop
     if (!current) return;
     face.classList.add('blink');
     setTimeout(() => face.classList.remove('blink'), 130);

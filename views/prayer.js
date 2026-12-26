@@ -32,7 +32,20 @@
   const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   // "HH:MM" on `date` in the location's time zone -> the real moment (the PC may be elsewhere)
   let zone = '';
+  // The tick asks for the same few moments every second, and each Intl formatter is expensive
+  // to create, so results and formatters are kept.
+  const moments = new Map();
   function at(date, hhmm) {
+    const key = `${zone}|${date}|${hhmm}`;
+    let t = moments.get(key);
+    if (!t) {
+      if (moments.size > 60) moments.clear();
+      t = moment(date, hhmm);
+      moments.set(key, t);
+    }
+    return t;
+  }
+  function moment(date, hhmm) {
     const [y, mo, d] = date.split('-').map(Number);
     const [h, mi] = hhmm.split(':').map(Number);
     const guess = Date.UTC(y, mo - 1, d, h, mi);
@@ -48,12 +61,19 @@
     }
   }
   // shown in the location's own time, like a mosque timetable
+  let clockFmt = null;
+  let clockZone = null;
   const clock = (d) => {
-    try {
-      return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', ...(zone ? { timeZone: zone } : {}) });
-    } catch {
-      return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (!clockFmt || clockZone !== zone) {
+      const opts = { hour: 'numeric', minute: '2-digit' };
+      try {
+        clockFmt = new Intl.DateTimeFormat([], zone ? { ...opts, timeZone: zone } : opts);
+      } catch {
+        clockFmt = new Intl.DateTimeFormat([], opts);
+      }
+      clockZone = zone;
     }
+    return clockFmt.format(d);
   };
   const left = (ms) => {
     const s = Math.max(0, Math.floor(ms / 1000));
@@ -180,11 +200,11 @@
       target = now < imsak ? imsak : d.tomorrow?.times?.imsak ? at(d.tomorrow.date, d.tomorrow.times.imsak) : null;
     }
     if (!target) return;
-    $('#i-rmd-name').textContent = label;
-    $('#i-rmd-time').textContent = clock(target);
-    $('#i-rmd-left').textContent = left(target - now);
+    setText($('#i-rmd-name'), label);
+    setText($('#i-rmd-time'), clock(target));
+    setText($('#i-rmd-left'), left(target - now));
     const ltr = (t) => `⁦${t}⁩`;
-    $('#pr-ramadan').textContent = `رمضان كريم · ${label} ${ltr(clock(target))} · بعد ${ltr(left(target - now))}`;
+    setText($('#pr-ramadan'), `رمضان كريم · ${label} ${ltr(clock(target))} · بعد ${ltr(left(target - now))}`);
   }
 
   // soft descending three-note bell (shared AudioContext, renderer.js playTones)
@@ -203,18 +223,18 @@
     const next = nextPrayer(d, now);
     if (next) {
       const ms = next.time - now;
-      $('#pr-next-name').textContent = NAMES[next.key];
-      $('#pr-count').textContent = left(ms);
-      $('#pr-next-time').textContent = `${next.time.toDateString() === now.toDateString() ? 'اليوم' : 'غدًا'} ${clock(next.time)}`;
-      $('#i-pr-name').textContent = NAMES[next.key];
-      $('#i-pr-time').textContent = clock(next.time);
-      $('#i-pr-left').textContent = left(ms);
-      $('#v-pr-name').textContent = NAMES[next.key];
-      $('#v-pr-left').textContent = shortLeft(ms);
+      setText($('#pr-next-name'), NAMES[next.key]);
+      setText($('#pr-count'), left(ms));
+      setText($('#pr-next-time'), `${next.time.toDateString() === now.toDateString() ? 'اليوم' : 'غدًا'} ${clock(next.time)}`);
+      setText($('#i-pr-name'), NAMES[next.key]);
+      setText($('#i-pr-time'), clock(next.time));
+      setText($('#i-pr-left'), left(ms));
+      setText($('#v-pr-name'), NAMES[next.key]);
+      setText($('#v-pr-left'), shortLeft(ms));
     }
-    $('#pr-hijri').textContent = d.today.hijri || '';
+    setText($('#pr-hijri'), d.today.hijri || '');
     ramadan(d, now);
-    $('#pr-city').textContent = [data.city, d.today.method].filter(Boolean).join(' · ');
+    setText($('#pr-city'), [data.city, d.today.method].filter(Boolean).join(' · '));
 
     // the list only changes when a prayer passes
     const key = `${d.today.date}-${next?.key}`;

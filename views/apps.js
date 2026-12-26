@@ -156,7 +156,9 @@
     search.value = '';
     renderList();
     if (!catalog) {
-      catalog = await bridge.apps.all();
+      const all = await bridge.apps.all();
+      if (picker.hidden) return; // closed while loading
+      catalog = all;
       renderList();
     }
   }
@@ -164,6 +166,9 @@
   function closePicker() {
     if (picker.hidden) return;
     picker.hidden = true;
+    // hundreds of icons: main keeps them cached, so don't hold a second copy here
+    catalog = null;
+    listEl.innerHTML = '';
     search.blur();
     bridge.focusInput(false);
   }

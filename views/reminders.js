@@ -124,6 +124,7 @@
 
   function hide() {
     bridge.suppressHover?.();
+    state.closedAt = Date.now();
     state.reminderUntil = 0;
     hardEndAt = 0;
     state.hover = false; // don't spring open under the cursor when the card leaves

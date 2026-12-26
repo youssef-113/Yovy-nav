@@ -51,7 +51,7 @@
     bar.style.width = `${pct}%`;
     bar.classList.toggle('warn', v >= 0.7 && v < 0.9);
     bar.classList.toggle('hot', v >= 0.9);
-    val.textContent = `${pct}%`;
+    setText(val, `${pct}%`);
   }
 
   bridge.onStats((s) => {

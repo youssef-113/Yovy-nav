@@ -677,38 +677,38 @@
       if (overdue.length > 0) {
         const topOverdue = overdue[0];
         if (eyebrowEl) {
-          eyebrowEl.textContent = overdue.length > 1 ? `⚠️ Overdue (${overdue.length} tasks)` : '⚠️ Due now!';
+          setText(eyebrowEl, overdue.length > 1 ? `⚠️ Overdue (${overdue.length} tasks)` : '⚠️ Due now!');
           eyebrowEl.classList.add('alert');
         }
-        if (nextNameEl) nextNameEl.textContent = topOverdue.text || 'Task';
+        setText(nextNameEl, topOverdue.text || 'Task');
         if (nextCountEl) {
-          nextCountEl.textContent = 'Click finish 🎉';
+          setText(nextCountEl, 'Click finish 🎉');
           nextCountEl.classList.add('alert');
         }
-        if (nextTimeEl) nextTimeEl.textContent = `Due: ${formatDue(topOverdue.dueTime)}`;
+        setText(nextTimeEl, `Due: ${formatDue(topOverdue.dueTime)}`);
       } else if (upcoming.length > 0) {
         const nextUp = upcoming[0];
         if (eyebrowEl) {
-          eyebrowEl.textContent = 'Next reminder';
+          setText(eyebrowEl, 'Next reminder');
           eyebrowEl.classList.remove('alert');
         }
-        if (nextNameEl) nextNameEl.textContent = nextUp.text || 'Task';
+        setText(nextNameEl, nextUp.text || 'Task');
         if (nextCountEl) {
-          nextCountEl.textContent = left(nextUp.dueTime - now);
+          setText(nextCountEl, left(nextUp.dueTime - now));
           nextCountEl.classList.remove('alert');
         }
-        if (nextTimeEl) nextTimeEl.textContent = formatDue(nextUp.dueTime);
+        setText(nextTimeEl, formatDue(nextUp.dueTime));
       } else {
         if (eyebrowEl) {
-          eyebrowEl.textContent = 'Next reminder';
+          setText(eyebrowEl, 'Next reminder');
           eyebrowEl.classList.remove('alert');
         }
-        if (nextNameEl) nextNameEl.textContent = 'No active tasks';
+        setText(nextNameEl, 'No active tasks');
         if (nextCountEl) {
-          nextCountEl.textContent = '--:--:--';
+          setText(nextCountEl, '--:--:--');
           nextCountEl.classList.remove('alert');
         }
-        if (nextTimeEl) nextTimeEl.textContent = 'Add a task and set its time';
+        setText(nextTimeEl, 'Add a task and set its time');
       }
 
       // Carousel Slide ("corssol") - smoothly shows the task and how much is left
@@ -720,14 +720,14 @@
 
           if (overdue.length > 0) {
             const top = overdue[0];
-            if (slideTitle) slideTitle.textContent = top.text || 'Task';
-            if (slideStatus) slideStatus.textContent = 'Overdue';
-            if (slideLeft) slideLeft.textContent = `Due now!${multi}`;
+            setText(slideTitle, top.text || 'Task');
+            setText(slideStatus, 'Overdue');
+            setText(slideLeft, `Due now!${multi}`);
           } else if (upcoming.length > 0) {
             const next = upcoming[0];
-            if (slideTitle) slideTitle.textContent = next.text || 'Task';
-            if (slideStatus) slideStatus.textContent = 'Remaining';
-            if (slideLeft) slideLeft.textContent = `${shortLeft(next.dueTime - now)}${multi}`;
+            setText(slideTitle, next.text || 'Task');
+            setText(slideStatus, 'Remaining');
+            setText(slideLeft, `${shortLeft(next.dueTime - now)}${multi}`);
           }
         } else {
           slideEl.hidden = true;
@@ -739,8 +739,8 @@
         if (active.length > 0 && onSlide) {
           vTaskItem.hidden = false;
           const top = overdue[0] || upcoming[0];
-          if (vTaskName) vTaskName.textContent = top ? top.text : '';
-          if (vTaskLeft) vTaskLeft.textContent = overdue.length > 0 ? 'Overdue' : shortLeft(top.dueTime - now);
+          setText(vTaskName, top ? top.text : '');
+          setText(vTaskLeft, overdue.length > 0 ? 'Overdue' : shortLeft(top.dueTime - now));
         } else {
           vTaskItem.hidden = true;
         }

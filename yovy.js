@@ -259,7 +259,7 @@ ipcMain.on('drag-start', () => {
   const oy = prefs.vertical
     ? clamp(p.y - anchor.y, -V_PILL_HALF_H + 20, V_PILL_HALF_H - 20)
     : clamp(p.y - anchor.y, 4, PILL_H - 6);
-  drag = { ox, oy, timer: setInterval(followCursor, 8) };
+  drag = { ox, oy, timer: setInterval(followCursor, 16) };
 });
 
 function followCursor() {
@@ -620,12 +620,12 @@ ipcMain.handle('mini-open', async (_e, req) => {
 // island at low resolution and let the renderer blur it.
 // The backdrop is re-captured often while the island is open or changing shape, rarely while
 // it sits collapsed, and not at all while hidden; an unchanged picture is not re-sent.
-const CAPTURE_ACTIVE_MS = 4000;
+const CAPTURE_FIRST_MS = 650; // after the opening morph: a capture during it drops frames
+const CAPTURE_ACTIVE_MS = 10000;
 const CAPTURE_IDLE_MS = 30000;
 let capturing = false;
 let captureTimer = null;
 let lastCaptureKey = '';
-let busyUntil = 0; // shape changed recently
 function scheduleCapture(ms) {
   clearTimeout(captureTimer);
   captureTimer = setTimeout(async () => {
@@ -640,7 +640,7 @@ async function captureBackdrop() {
   capturing = true;
   try {
     const display = screen.getDisplayMatching(win.getBounds());
-    const scale = 1 / 3;
+    const scale = 1 / 6; // the renderer blurs it by 22px, so more detail is never seen
     const sources = await desktopCapturer.getSources({
       types: ['screen'],
       thumbnailSize: {
@@ -688,12 +688,8 @@ let suppressUntilLeave = false;
 let isAlertMode = false;
 
 ipcMain.on('island-rect', (_e, r) => {
-  const resized = r.width !== islandRect.width || r.height !== islandRect.height;
   islandRect = r;
   isAlertMode = !!r.alert;
-  if (resized) {
-    busyUntil = Date.now() + 1000;
-  }
   // Immediately activate pointer events if an alert/notification appeared and mouse is over it
   if (isAlertMode && !suppressUntilLeave && win && !win.isDestroyed()) {
     try {
@@ -718,14 +714,24 @@ ipcMain.on('island-rect', (_e, r) => {
 ipcMain.on('suppress-hover', () => {
   suppressUntilLeave = true;
   setActive(false);
+  setClickable(false);
   send('hover', false);
 });
+
+// Whether the window takes the mouse. It is much larger than the pill and invisible around it,
+// so leaving this on blocks every click on whatever is underneath.
+let clickable = false;
+function setClickable(on) {
+  if (on === clickable) return;
+  clickable = on;
+  win.setIgnoreMouseEvents(!on);
+}
 
 function setActive(on) {
   if (on === active) return;
   active = on;
-  win.setIgnoreMouseEvents(!on);
-  if (on && !isAlertMode) scheduleCapture(60);
+  setClickable(on);
+  if (on && !isAlertMode) scheduleCapture(CAPTURE_FIRST_MS);
   if (!on && win.isFocusable()) win.setFocusable(false);
   send('hover', on);
 }
@@ -737,7 +743,8 @@ function sendNear(x, y) {
   if (!features.get().YovyEyes || !islandRect.width) return;
   const dx = Math.round(x - (islandRect.x + islandRect.width / 2));
   const dy = Math.round(y - (islandRect.y + islandRect.height / 2));
-  const near = Math.hypot(dx, dy) < NEAR_PX;
+  // the eyes only exist on the collapsed horizontal pill
+  const near = !active && !prefs.vertical && Math.hypot(dx, dy) < NEAR_PX;
   if (!near) {
     if (nearSent) send('near', null);
     nearSent = null;
@@ -762,13 +769,18 @@ function pollCursor() {
     y >= islandRect.y - pad &&
     y <= islandRect.y + islandRect.height + pad;
   if (now && !inside) enteredAt = Date.now();
+  const left = inside && !now;
   inside = now;
   if (!now) {
     suppressUntilLeave = false;
+    // left before the hover intent passed: the window already takes clicks, and a click may
+    // have opened the island, so both must be undone even though it never became active
+    if (left && !active) send('hover', false);
     setActive(false);
+    setClickable(false);
   } else if (!active && !suppressUntilLeave) {
     // Stop ignoring mouse events immediately so clicks and drags are never dropped
-    win.setIgnoreMouseEvents(false);
+    setClickable(true);
     const delay = isAlertMode ? 0 : HOVER_INTENT_MS;
     if (Date.now() - enteredAt >= delay) {
       setActive(true);
